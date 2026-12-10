@@ -1,0 +1,12 @@
+// Wrangler config for this step's Worker. Wrangler reads it to run (dev),
+// bundle and deploy the code, and to generate types (wrangler types).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  // Today's date in UTC when the step was created. It fixes which runtime
+  // behaviour the Worker gets, so a later Cloudflare change can't break it.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-10",
+  "observability": { "enabled": true }
+}
