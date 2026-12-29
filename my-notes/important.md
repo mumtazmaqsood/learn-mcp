@@ -143,3 +143,122 @@ Run inside the `step-01-hello-world` folder:
 5. `npx @modelcontextprotocol/inspector`: opens the MCP Inspector in the browser to connect to `/mcp` and try the tools by hand.
 6. `npx wrangler login`: opens the browser so Wrangler gets permission to use my Cloudflare account.
 7. `npm run deploy`: runs `wrangler deploy`, which uploads the code to Cloudflare and makes it live at `https://learn-mcp-step-01.mcplearing.workers.dev/mcp`.
+
+---
+
+## Step 02: Tool design, the Inspector and Cloudflare
+
+*Summary of 28 December 2026. I came back after a break, refreshed Steps 01 and 02, and tested my live server by hand.*
+
+### The big picture
+
+An MCP server lets an AI app use my code. The functions it can use are called **tools**.
+
+When I tell Claude "Save a note that Ali wants a price list on Friday":
+
+1. Claude has already asked my server which tools it has.
+2. It picks `create_note` and fills in the title, body and kind.
+3. My code runs on Cloudflare and saves the note.
+4. The result goes back to Claude, which answers me.
+
+**Claude → Cloudflare Workers (my code) → KV (my notes) → back to Claude**
+
+Claude never sees my code. It sees only each tool's name, description and input rules, and then the result. It's like a restaurant: I see the menu and get my food, but never the recipe.
+
+### My two MCP servers
+
+| | Step 01 | Step 02 |
+| --- | --- | --- |
+| **Purpose** | First hello-world server | A notebook for sales reps |
+| **Tools** | `greet`, `get_time` | `create_note`, `list_notes`, `get_note`, `delete_note` |
+| **Saves data?** | No | Yes, in Cloudflare KV |
+
+### What makes a good tool
+
+- **Name and description:** the AI compares the meaning of my words with these and picks the best fit. `create_note` is clear; `do_data` is not.
+- **Input schema:** the rules for what the AI may send. `kind` must be call, meeting, email, follow_up or other, so `lunch` is refused before my code runs.
+- **Annotations:** safety hints. `delete_note` has `destructiveHint: true`, so the app can ask me before deleting.
+- **One job per tool:** `get_note` is marked read-only and `delete_note` destructive. One combined tool couldn't have separate labels.
+- **Structured output:** a short sentence to read, plus the same result as JSON for programs.
+- **Helpful errors:** "No note has the ID... Call list_notes" tells the AI what to try next.
+
+### The MCP Inspector
+
+A testing page for developers. **There is no AI in it, so I play the AI's part:** I choose the tool, fill in the form and click **Execute Tool**. I test here first, then add the same server to Claude or ChatGPT.
+
+1. Run `npx @modelcontextprotocol/inspector` in a terminal.
+2. Click **Add Servers**, choose **Streamable HTTP** and enter the server's URL.
+3. Turn on its switch and wait for **Connected**. The **Tools** tab appears only after that.
+4. Open **Tools**, pick one, fill in the form and click **Execute Tool**.
+
+What I saw:
+
+- **List** shows short summaries, and **Read** shows the full text.
+- **Result** is the readable text, and **Structured Output** is the same information as JSON.
+- Yellow triangles ("schema portability") are warnings, not errors: some AI apps may not support every rule in my input schema.
+
+### Local copy and live copy
+
+| | Local copy | Live copy |
+| --- | --- | --- |
+| **Address** | `http://localhost:5173/mcp` | `https://learn-mcp-step-02.mcplearing.workers.dev/mcp` |
+| **Runs on** | My PC, only during `npm run dev` | Cloudflare, always |
+| **Who can reach it** | Only me | Claude, ChatGPT, anyone with the URL |
+
+- My PC can be off, and the live server still works.
+- If I change the code on my PC, the live copy stays the same until I deploy again.
+- **"Method not allowed" in the browser is normal.** A browser sends a **GET** ("show me a page"), but my server expects a **POST** with an MCP message.
+
+### PC, GitHub and Cloudflare: who does what
+
+| Place | Its job | How my code gets there |
+| --- | --- | --- |
+| **My PC** | Write and test the code | It's written here |
+| **GitHub** | Store the code and its history | Commit and push in GitHub Desktop |
+| **Cloudflare** | Run the live server | `npm run deploy` |
+
+For this server, GitHub and Cloudflare are **not linked**: pushing doesn't change the live server, and deploying doesn't update GitHub.
+
+A project can also be linked. Then a push or merge to the main branch makes Cloudflare build and deploy it automatically. This is called **CI/CD**.
+
+### What Cloudflare offers
+
+| Service | What it does | Do I use it here? |
+| --- | --- | --- |
+| **Workers** | Runs my code | Yes |
+| **Workers KV** | Simple storage: save and fetch by key | Yes, for the notes |
+| **D1** | SQL database with tables | Not yet |
+| **R2** | Storage for files, such as images and PDFs | No |
+| **Security, speed, scaling** | HTTPS, protection from traffic attacks, handles more users | Yes, automatic |
+
+- **Code and data are separate.** A Worker remembers nothing between requests (stateless), so the notes live in KV. They stay after a new deploy, until someone deletes them.
+- **Cloudflare doesn't decide who may use my tools.** That's my code's job. This server has **no sign-in yet**, so anyone with the URL can read or delete the notes. I use only made-up customer details.
+- MCP doesn't depend on Cloudflare. The same kind of server could run on Azure, AWS or a company's own servers.
+
+### Which database?
+
+Hosting and database are separate choices: code can run on Cloudflare while the data lives somewhere else.
+
+- **KV:** simple items I look up by key, like these notes.
+- **D1:** related data in tables with SQL, inside Cloudflare.
+- **Supabase:** Postgres tables with SQL, plus user sign-in and file storage, outside Cloudflare.
+
+> Cloudflare does **not** only support KV. It has D1 for relational data too.
+
+### Where to look in the Cloudflare dashboard
+
+At https://dash.cloudflare.com (menu names may differ a little):
+
+- **My notes:** Storage & databases → Workers KV → `learn-mcp-step-02-notes` → **KV Pairs**.
+- **My code:** Workers & Pages → `learn-mcp-step-02`. The `NOTES` binding connects the code to KV.
+
+Look, but don't change anything there. An edit makes the live code different from my PC, and deleting a KV row deletes that note for good.
+
+### Where I stopped
+
+- [x] Connect the Inspector to the Step 02 server
+- [x] Save, list and read a note in the Inspector
+- [ ] Add the live URL in Claude (Settings → Connectors), ask "What notes do I have?" and save `claude.png`
+- [ ] Do the same in ChatGPT and save `chatgpt.png`
+- [ ] Fill in `NOTES.md`: what I learned and the reflection lines
+- [ ] Go through the submission checklist and quiz, then commit and tag `step-02-done`
